@@ -192,6 +192,7 @@ const stats = {
   updated: 0,
   inchanges: 0,
   runs: 0,
+  runsMisAJour: 0,
   runCases: 0,
   kept: 0,
   roles: 0,
@@ -273,6 +274,10 @@ for (const wave of waves) {
   const name = wave === null ? WAVE_CONTINU : WAVE_TITLES[wave];
   const members = payload.cases.filter((c) => c.wave === wave);
   const plans = [...new Set(members.map((c) => c.plan))].sort();
+  // La description porte le compte de cas : figée à la création, elle ment dès
+  // qu'un plan grossit. Une campagne qui annonce 82 cas et en contient 112
+  // laisse croire que l'import n'a rien fait.
+  const description = `Plans ${plans.join(', ')} · ${members.length} cas · recette manuelle, un cas n'est validé que VU.`;
   let run = runByName.get(name);
   if (!run) {
     run = await api('POST', '/runs', {
@@ -280,17 +285,21 @@ for (const wave of waves) {
       body: {
         name,
         configurations: 'staging',
-        description: `Plans ${plans.join(', ')} · ${members.length} cas · recette manuelle, un cas n'est validé que VU.`,
+        description,
         state: wave === null ? RUN_STATE.enCours : RUN_STATE.nouveau,
       },
     });
     stats.runs += 1;
+  } else if (run.description !== description) {
+    await api('PUT', `/runs/${run.id}`, { body: { ...run, description } });
+    run.description = description;
+    stats.runsMisAJour += 1;
   }
   runParVague.set(wave, run);
   log('.');
 }
 const runReference = runParVague.values().next().value;
-log(` ${stats.runs} créées\n`);
+log(` ${stats.runs} créées, ${stats.runsMisAJour} mises à jour\n`);
 
 // Cas
 //
@@ -679,6 +688,7 @@ console.log(`  cas en double     ${stats.doublons ?? 0}`);
 console.log(`  joués & modifiés  ${stats.joues ?? 0}`);
 console.log(`  cas inchangés     ${stats.inchanges}`);
 console.log(`  campagnes créées  ${stats.runs}`);
+console.log(`  campagnes màj     ${stats.runsMisAJour}`);
 console.log(`  cas rattachés     ${stats.runCases}`);
 console.log(`  statuts conservés ${stats.kept}`);
 console.log(`\n${BASE}/fr/projects/${project.id}/home`);
