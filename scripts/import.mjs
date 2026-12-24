@@ -111,6 +111,7 @@ const WAVE_TITLES = {
   9: 'Vague 9 — La facturation électronique',
   10: 'Vague 10 — La doctrine « contrat finalisé »',
   11: 'Vague 11 — Les acomptes et la facture de solde',
+  12: 'Vague 12 — La trésorerie',
 };
 const WAVE_CONTINU = 'En continu — transverse';
 
