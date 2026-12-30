@@ -193,6 +193,7 @@ if (orphelines.length > 0) {
 }
 const stats = {
   folders: 0,
+  foldersRenommes: 0,
   cases: 0,
   updated: 0,
   inchanges: 0,
@@ -252,16 +253,40 @@ const ensureFolder = async (name, detail, parentFolderId) => {
   return folder;
 };
 
+// Le dossier d'un plan se retrouve par son NUMÉRO, pas par son titre : un plan
+// renommé recréait un dossier et y dupliquait tous ses cas. Le plus ancien gagne,
+// il porte les statuts ; les autres sont signalés, jamais supprimés.
+const dossiersEnDouble = [];
+const ensurePlanFolder = async (plan, name, detail) => {
+  const candidats = (Array.isArray(existingFolders) ? existingFolders : [])
+    .filter((f) => (f.parentFolderId ?? null) === null && f.name.startsWith(`${plan} — `))
+    .sort((a, b) => a.id - b.id);
+  if (candidats.length === 0) return ensureFolder(name, detail, null);
+  const [dossier, ...autres] = candidats;
+  dossiersEnDouble.push(...autres);
+  if (dossier.name !== name || (dossier.detail ?? null) !== detail) {
+    folderByName.delete(`0/${dossier.name}`);
+    await api('PUT', `/folders/${dossier.id}`, {
+      body: { name, detail, projectId: project.id, parentFolderId: null },
+    });
+    dossier.name = name;
+    dossier.detail = detail;
+    stats.foldersRenommes += 1;
+  }
+  folderByName.set(`0/${name}`, dossier);
+  return dossier;
+};
+
 log('Dossiers ');
 const planFolder = new Map();
 for (const p of payload.plans) {
   const detail = `${p.domaine} · ${p.priorite} · ${p.cases} cas · ${
     p.wave === null ? 'en continu' : `vague ${p.wave}`
   } · dépôts : ${p.depots} · source : plans/${p.file}`;
-  planFolder.set(p.plan, await ensureFolder(`${p.plan} — ${p.title}`, detail.slice(0, 480), null));
+  planFolder.set(p.plan, await ensurePlanFolder(p.plan, `${p.plan} — ${p.title}`, detail.slice(0, 480)));
   log('.');
 }
-log(` ${stats.folders} créés\n`);
+log(` ${stats.folders} créés, ${stats.foldersRenommes} renommés\n`);
 
 // Campagnes, créées AVANT les cas
 //
@@ -504,6 +529,15 @@ if (joues.length) {
   if (joues.length > 20) {
     console.log(`    … et ${joues.length - 20} autres`);
   }
+  console.log('');
+}
+
+if (dossiersEnDouble.length) {
+  console.log(
+    `\n⚠ ${dossiersEnDouble.length} dossier(s) de plan en double, nés d'un plan renommé.\n` +
+      "  Leurs cas ne sont plus suivis par l'import : supprime ces dossiers à la main, après avoir vérifié qu'aucun cas n'y porte d'avis.\n"
+  );
+  for (const d of dossiersEnDouble) console.log(`    #${d.id} ${d.name}`);
   console.log('');
 }
 
