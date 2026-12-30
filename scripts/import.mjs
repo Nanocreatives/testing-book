@@ -166,12 +166,16 @@ const typeOf = (markers) => {
 };
 
 /** L'énoncé débarrassé du balisage que l'interface n'affiche pas. */
+// Les retours à la ligne restent : « 1. … 2. … » se lisent geste par geste, pas en un bloc.
 const plainText = (md) =>
   (md ?? '')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/\*\*/g, '')
     .replace(/`/g, '')
-    .replace(/\s+/g, ' ')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 
 // --- Import ------------------------------------------------------------------
