@@ -40,7 +40,7 @@ export default function CaseDetail({
 
       <div className="mb-4">
         <p className="font-bold">{messages.description}</p>
-        <div>{testCase.description}</div>
+        <div className="whitespace-pre-line">{testCase.description}</div>
       </div>
 
       <div className="mb-4">
@@ -69,25 +69,24 @@ export default function CaseDetail({
       {templates[testCase.template].uid === 'text' ? (
         <>
           <p className="font-bold mt-2">{messages.testDetail}</p>
-          <div className="flex gap-2 my-2">
-            <div className="w-1/2">
-              <Textarea
-                isReadOnly
-                size="sm"
-                variant="flat"
-                label={messages.preconditions}
-                value={testCase.preConditions}
-              />
-            </div>
-            <div className="w-1/2">
-              <Textarea
-                isReadOnly
-                size="sm"
-                variant="flat"
-                label={messages.expectedResult}
-                value={testCase.expectedResults}
-              />
-            </div>
+          {/* L'un sous l'autre, en entier : un attendu numéroté se lit ligne à ligne, pas dans une demi-colonne qui défile. */}
+          <div className="flex flex-col gap-2 my-2">
+            <Textarea
+              isReadOnly
+              size="sm"
+              variant="flat"
+              label={messages.preconditions}
+              value={testCase.preConditions}
+              maxRows={40}
+            />
+            <Textarea
+              isReadOnly
+              size="sm"
+              variant="flat"
+              label={messages.expectedResult}
+              value={testCase.expectedResults}
+              maxRows={40}
+            />
           </div>
         </>
       ) : (
