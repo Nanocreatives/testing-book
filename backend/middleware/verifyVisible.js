@@ -5,6 +5,7 @@ import defineFolder from '../models/folders.js';
 import defineCase from '../models/cases.js';
 import defineRun from '../models/runs.js';
 import defineRunCase from '../models/runCases.js';
+import { isAdministrator } from './administrator.js';
 
 export default function verifyVisibleMiddleware(sequelize) {
   /**
@@ -220,7 +221,7 @@ export default function verifyVisibleMiddleware(sequelize) {
     }
 
     // if project is private, owner and project member can see
-    if (project.userId === userId) {
+    if (project.userId === userId || (await isAdministrator(sequelize, userId))) {
       return true;
     }
 

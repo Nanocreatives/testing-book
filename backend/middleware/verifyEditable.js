@@ -7,6 +7,7 @@ import defineCase from '../models/cases.js';
 import defineRun from '../models/runs.js';
 import defineStage from '../models/stages.js';
 import defineRunCase from '../models/runCases.js';
+import { isAdministrator } from './administrator.js';
 
 export default function verifyEditableMiddleware(sequelize) {
   /**
@@ -50,7 +51,7 @@ export default function verifyEditableMiddleware(sequelize) {
       return res.status(404).send('Project not found');
     }
 
-    if (project.userId === req.userId) {
+    if (project.userId === req.userId || (await isAdministrator(sequelize, req.userId))) {
       next();
       return;
     }
@@ -182,7 +183,7 @@ export default function verifyEditableMiddleware(sequelize) {
     }
 
     // owner has developer or higher authority
-    if (project.userId === userId) {
+    if (project.userId === userId || (await isAdministrator(sequelize, userId))) {
       return true;
     }
 
@@ -241,7 +242,7 @@ export default function verifyEditableMiddleware(sequelize) {
       return res.status(404).send('Project not found');
     }
 
-    if (project.userId === req.userId) {
+    if (project.userId === req.userId || (await isAdministrator(sequelize, req.userId))) {
       next();
       return;
     }
@@ -387,7 +388,7 @@ export default function verifyEditableMiddleware(sequelize) {
       return res.status(404).send('Project not found');
     }
 
-    if (project.userId === req.userId) {
+    if (project.userId === req.userId || (await isAdministrator(sequelize, req.userId))) {
       next();
       return;
     }
@@ -459,7 +460,7 @@ export default function verifyEditableMiddleware(sequelize) {
     if (!project) {
       return null;
     }
-    if (project.userId === userId) {
+    if (project.userId === userId || (await isAdministrator(sequelize, userId))) {
       return 'manager';
     }
 
@@ -493,7 +494,7 @@ export default function verifyEditableMiddleware(sequelize) {
     }
 
     // owner has reporter or higher authority
-    if (project.userId === userId) {
+    if (project.userId === userId || (await isAdministrator(sequelize, userId))) {
       return true;
     }
 

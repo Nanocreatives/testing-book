@@ -4,6 +4,7 @@ import { DataTypes, Op } from 'sequelize';
 import defineProject from '../../models/projects.js';
 import defineMember from '../../models/members.js';
 import authMiddleware from '../../middleware/auth.js';
+import { isAdministrator } from '../../middleware/administrator.js';
 
 export default function (sequelize) {
   const { verifySignedIn } = authMiddleware(sequelize);
@@ -20,6 +21,8 @@ export default function (sequelize) {
             userId: req.userId,
           },
         });
+      } else if (await isAdministrator(sequelize, req.userId)) {
+        projects = await Project.findAll();
       } else {
         // public projects, owned projects, participated projects will be returned
         projects = await Project.findAll({
