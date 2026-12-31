@@ -4,6 +4,7 @@
 //
 //   TCMS_PASSWORD=… node scripts/extra-cases.mjs --url=https://… --email=…
 //   TCMS_PASSWORD=… node scripts/extra-cases.mjs --url=https://… --email=… --delete
+//   TCMS_PASSWORD=… node scripts/extra-cases.mjs --url=https://… --email=… --delete --confirm=1460
 //
 // Sans `--delete` il ne fait que lister : c'est le mode normal, et le seul à
 // lancer sans avoir regardé.
@@ -33,18 +34,23 @@ const PASSWORD = process.env.TCMS_PASSWORD;
 const PROJECT_NAME = arg('project');
 const CASES = resolve(arg('cases', new URL('../../focus-qa/out/cases.json', import.meta.url).pathname));
 const DELETE = flag('delete');
+const CONFIRMED = Number(arg('confirm', NaN));
 
 /**
- * Au-delà, on ne supprime pas : un tel nombre dit que le pivot ne correspond
- * pas à l'instance — mauvais projet, ou export d'une autre époque — et non que
- * l'instance est pleine de déchets.
+ * Au-delà, un nombre de suppressions dit d'abord que le pivot ne correspond pas
+ * à l'instance. Seul `--confirm` égal au compte annoncé par la liste lève le
+ * plafond, après un regroupement de cas par exemple.
  */
 const MAX_SUPPRIMABLES = 20;
+
+/** `Case.destroy` passe les identifiants dans un `IN` : SQLite le plafonne. */
+const PAQUET = 400;
 
 if (!BASE || !EMAIL || !PASSWORD) {
   console.error(
     'Usage : TCMS_PASSWORD=… node scripts/extra-cases.mjs --url=https://… --email=…\n' +
       '  --delete          supprime les orphelins sans avis (par défaut : liste seulement)\n' +
+      '  --confirm=<n>     au-delà de 20, le nombre de supprimables que la liste a annoncé\n' +
       '  --cases=<chemin>  le pivot de référence (défaut : ../focus-qa/out/cases.json)\n' +
       '  --project=<nom>   le projet à lire\n' +
       "  --api-path=<p>    préfixe de l'API (défaut : /api ; vide en développement)"
@@ -54,6 +60,13 @@ if (!BASE || !EMAIL || !PASSWORD) {
 
 let token = null;
 
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * L'instance plafonne à mille requêtes par heure et par adresse ; lire les pièces
+ * jointes demande une requête par cas. Plutôt qu'échouer avant toute suppression,
+ * on attend la fenêtre suivante.
+ */
 const api = async (method, path, { query, body } = {}) => {
   const url = new URL(`${BASE}${API_PATH}${path}`);
   for (const [key, value] of Object.entries(query ?? {})) {
@@ -67,6 +80,13 @@ const api = async (method, path, { query, body } = {}) => {
     },
     body: body ? JSON.stringify(body) : undefined,
   });
+  if (res.status === 429) {
+    const waitSeconds = Number(res.headers.get('retry-after')) || 60 * 60;
+    const resume = new Date(Date.now() + waitSeconds * 1000).toLocaleTimeString('fr-FR');
+    console.log(`  Plafond de requêtes atteint : reprise vers ${resume}.`);
+    await sleep(waitSeconds * 1000);
+    return api(method, path, { query, body });
+  }
   if (!res.ok) {
     throw new Error(`${method} ${path} → ${res.status} ${await res.text()}`);
   }
@@ -83,8 +103,8 @@ const payload = JSON.parse(readFileSync(CASES, 'utf-8'));
 try {
   const session = await api('POST', '/users/signin', { body: { email: EMAIL, password: PASSWORD } });
   token = session.access_token ?? session.token ?? session.accessToken;
-} catch {
-  console.error(`\nConnexion refusée sur ${BASE} : vérifier l'adresse et le mot de passe.`);
+} catch (err) {
+  console.error(`\nConnexion refusée sur ${BASE} : vérifier l'adresse et le mot de passe.\n  ${err.message}`);
   process.exit(1);
 }
 if (!token) {
@@ -307,17 +327,21 @@ if (removable.length === 0) {
   process.exit(0);
 }
 
-if (removable.length > MAX_SUPPRIMABLES) {
+if (removable.length > MAX_SUPPRIMABLES && CONFIRMED !== removable.length) {
   console.error(
     `\nRefus : ${removable.length} cas à supprimer, c’est trop pour un nettoyage.\n` +
-      'Un tel nombre dit que le pivot ne correspond pas à cette instance — mauvais\n' +
-      'projet, ou export d’une autre époque. Vérifier --cases et --project.\n'
+      'Un tel nombre dit souvent que le pivot ne correspond pas à cette instance —\n' +
+      'mauvais projet, ou export d’une autre époque. Vérifier --cases et --project.\n' +
+      `Si la liste est la bonne (cas regroupés, par exemple), relancer avec --confirm=${removable.length}.\n`
   );
   process.exit(1);
 }
 
-await api('POST', '/cases/bulkdelete', {
-  query: { projectId: project.id },
-  body: { caseIds: removable.map(({ testCase }) => testCase.id) },
-});
+const ids = removable.map(({ testCase }) => testCase.id);
+for (let i = 0; i < ids.length; i += PAQUET) {
+  await api('POST', '/cases/bulkdelete', {
+    query: { projectId: project.id },
+    body: { caseIds: ids.slice(i, i + PAQUET) },
+  });
+}
 console.log(`\n${removable.length} cas supprimés.\n`);
